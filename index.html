@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rocket Escape 2.0</title>
+<style>
+  :root{
+    --bg0:#000000;
+    --bg1:#050520;
+    --panel:rgba(0,0,0,.35);
+    --primary:#0a74da;
+    --primary-strong:#074a94;
+    --text:#ffffff;
+    --accent:#ffd54a;
+    --danger:#ff4a4a;
+    --success:#28d07f;
+    --shadow:0 10px 40px rgba(0,0,0,.35);
+  }
+  [data-theme="neon"]{
+    --bg0:#050007;
+    --bg1:#0b022a;
+    --panel:rgba(10,0,30,.4);
+    --primary:#a200ff;
+    --primary-strong:#6b00ad;
+    --accent:#00fff5;
+  }
+  [data-theme="retro"]{
+    --bg0:#0d0d0d;
+    --bg1:#112b25;
+    --panel:rgba(15,40,35,.42);
+    --primary:#ff9f1c;
+    --primary-strong:#c96f00;
+    --accent:#2ec4b6;
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body {
+    margin:0; padding:0;
+    overflow:hidden;
+    background: radial-gradient(ellipse at center, var(--bg0) 0%, var(--bg1) 100%);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: var(--text);
+    user-select:none;
+  }
+  #gameArea {
+    position: relative;
+    width: 100vw; height: 100vh;
+    overflow: hidden;
+  }
+
+  /* Parallax layers */
+  .parallax{position:absolute; inset:0; overflow:hidden; pointer-events:none}
+  .stars{position:absolute; width:2px; height:2px; background:rgba(255,255,255,.7); box-shadow:
+      10vw 10vh 0 0 rgba(255,255,255,.5),
+      20vw 30vh 0 0 rgba(255,255,255,.6),
+      70vw 60vh 0 0 rgba(255,255,255,.4),
+      85vw 20vh 0 0 rgba(255,255,255,.55),
+      40vw 80vh 0 0 rgba(255,255,255,.5);
+    border-radius:50%;
+  }
+  .layer1{opacity:.6}
+  .layer2{opacity:.35}
+  .layer3{opacity:.2}
+
+  /* Rocket – pinned to left: left:0; transform align with x */
+  #rocket {
+    position: absolute;
+    bottom: 64px;
+    left: 0;
+    transform: translate(0, 0);
+    font-size: 64px;
+    pointer-events: none;
+    will-change: transform;
+    filter: drop-shadow(0 4px 12px rgba(0,0,0,.6));
+  }
+  /* Exhaust trail */
+  .trail{
+    position:absolute;
+    width:6px; height:12px; border-radius:6px;
+    background: linear-gradient(to bottom, rgba(255,255,255,.85), rgba(255,255,255,0));
+    filter: blur(1px);
+    pointer-events:none;
+  }
+
+  .falling {
+    position: absolute;
+    font-size: 48px;
+    user-select: none;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .shard{
+    position:absolute;
+    font-size:28px;
+    user-select:none;
+    pointer-events:none;
+    will-change:transform;
+  }
+
+  #hudTopRight, #hudTopLeft {
+    position: absolute; top: 10px;
+    font-size: 16px; font-weight: 600;
+    background: var(--panel);
+    padding: 8px 12px;
+    border-radius: 10px;
+    z-index: 1000;
+    box-shadow: var(--shadow);
+  }
+  #hudTopRight{ right: 12px;}
+  #hudTopLeft{ left: 12px; display:flex; gap:10px; align-items:center;}
+  .heart{font-size:20px}
+  #multiplier{font-weight:800; color:var(--accent)}
+
+  /* NEW: Combo & Dash bars */
+  #bars{position:absolute; top:56px; left:50%; transform:translateX(-50%);
+    width:min(520px, 90vw); display:flex; flex-direction:column; gap:8px; z-index:1000}
+  .bar{height:12px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18); border-radius:999px; overflow:hidden}
+  .barFill{height:100%; width:0%}
+  #comboFill{background:linear-gradient(90deg, #ffe27a, #ffb200)}
+  #dashFill{background:linear-gradient(90deg, #7ad1ff, #0a74da)}
+
+  #controls {
+    position: fixed;
+    bottom: 76px; width: 100%;
+    display: flex; justify-content: space-around; gap:16px;
+    z-index: 1000;
+    padding: 0 16px;
+  }
+  .controlBtn {
+    flex:1 1 0;
+    max-width: 180px;
+    background: #1d1d1d;
+    border: 2px solid #444;
+    border-radius: 12px;
+    text-align: center;
+    font-size: 20px;
+    color: white;
+    padding: 14px 0;
+    touch-action: manipulation;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .controlBtn:active { background:#444; }
+  #dashBtn{max-width:140px}
+
+  /* Screens */
+  .screen {
+    position: fixed; inset:0;
+    background: rgba(0,0,0,0.88);
+    display: none; flex-direction: column;
+    justify-content: center; align-items: center;
+    z-index: 2000; color: white; text-align:center; padding:24px;
+  }
+  .screen.show{display:flex}
+  h1,h2{margin:.2em 0 .4em}
+  .menuRow{display:flex; flex-wrap:wrap; gap:12px; justify-content:center}
+
+  button.menuBtn {
+    background: var(--primary);
+    border: none;
+    color: white;
+    padding: 12px 18px;
+    margin: 8px 6px;
+    font-size: 16px;
+    border-radius: 12px;
+    cursor: pointer;
+    min-width: 180px;
+    box-shadow: var(--shadow);
+  }
+  button.menuBtn:hover { background: var(--primary-strong); }
+
+  .panel {
+    background: var(--panel);
+    padding:14px;
+    border-radius:12px;
+    box-shadow:var(--shadow);
+    margin:8px auto;
+    max-width: min(680px, 92vw);
+  }
+
+  #skinList, #trailList, #themeList, #badgeList{
+    display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:8px;
+  }
+  .skinItem, .trailItem, .themeItem, .badgeItem{
+    font-size: 40px;
+    cursor: pointer;
+    user-select: none;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    padding: 6px 10px;
+    transition: transform .15s, border-color .2s;
+    background: rgba(255,255,255,.06);
+  }
+  .skinItem:hover, .trailItem:hover, .themeItem:hover, .badgeItem:hover{ transform: translateY(-2px) }
+  .selected{ border-color: var(--primary); }
+  .locked{ opacity:.45; cursor:not-allowed; }
+
+  .tag{display:inline-block; font-size:12px; background:#222; border:1px solid #444; padding:2px 6px; border-radius:8px; margin-left:6px}
+
+  @keyframes shrinkFade { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(0); opacity: 0; } }
+  .shrink { animation: shrinkFade 0.5s forwards; }
+
+  #footerName {
+    position: fixed;
+    bottom: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 700; font-size: 14px; color: var(--text);
+    user-select: none; z-index: 3000; pointer-events: none;
+    letter-spacing:.3px;
+  }
+  #footerBadge {
+    background: var(--primary);
+    width: 28px; height: 28px; border-radius: 9px;
+    color: white; font-weight: 900; font-size: 16px;
+    display:flex; justify-content:center; align-items:center;
+    box-shadow: 0 0 10px var(--primary);
+    line-height:1;
+  }
+  #footerDivider{
+    width: 1px; height: 18px; background: rgba(255,255,255,.25);
+  }
+
+  .hint{font-size:12px; opacity:.85}
+  .toggle{display:flex; align-items:center; gap:8px; justify-content:center; margin:6px 0}
+  .toggle input{transform:scale(1.2)}
+
+  #miniQuests{position:absolute; top:10px; left:50%; transform:translateX(-50%); display:flex; gap:8px; z-index:1000}
+  .questChip{background:var(--panel); padding:6px 8px; border-radius:999px; font-size:12px; box-shadow:var(--shadow)}
+</style>
+</head>
+<body>
+
+<div id="gameArea" data-theme="default" aria-live="polite">
+  <!-- Parallax -->
+  <div class="parallax layer1"><div class="stars" style="top:10vh; left:-5vw;"></div></div>
+  <div class="parallax layer2"><div class="stars" style="top:30vh; left:-10vw;"></div></div>
+  <div class="parallax layer3"><div class="stars" style="top:60vh; left:-15vw;"></div></div>
+
+  <div id="rocket" aria-label="Rocket">🚀</div>
+
+  <div id="hudTopLeft" class="panel" aria-label="Status">
+    <span id="hearts"></span>
+    <span id="multiplier" class="tag">x1</span>
+  </div>
+  <div id="hudTopRight" class="panel" aria-label="Scoreboard">
+    <div>Score: <span id="scoreSpan">0</span></div>
+    <div>Gold: <span id="goldSpan">0</span></div>
+  </div>
+
+  <!-- NEW: Combo & Dash bars (English UI) -->
+  <div id="bars" aria-label="Meters">
+    <div style="display:flex; justify-content:space-between; font-size:12px; opacity:.9">
+      <span>Combo</span><span id="comboText">0 / 5</span>
+    </div>
+    <div class="bar"><div id="comboFill" class="barFill"></div></div>
+    <div style="display:flex; justify-content:space-between; font-size:12px; opacity:.9; margin-top:2px">
+      <span>Dash</span><span id="dashText">Ready</span>
+    </div>
+    <div class="bar"><div id="dashFill" class="barFill" style="width:100%"></div></div>
+  </div>
+
+  <div id="miniQuests" aria-hidden="true"></div>
+</div>
+
+<!-- Touch controls -->
+<div id="controls">
+  <div id="leftBtn" class="controlBtn" aria-label="Move Left">← Left</div>
+  <div id="dashBtn" class="controlBtn" aria-label="Dash">DASH</div>
+  <div id="rightBtn" class="controlBtn" aria-label="Move Right">Right →</div>
+</div>
+
+<!-- MENU: Home -->
+<div id="menuScreen" class="screen show" role="dialog" aria-modal="true">
+  <h1>Rocket Escape <span class="tag">v2.0</span></h1>
+  <div class="panel">
+    <div id="profileCard">
+      <strong>Profile:</strong> <span id="playerNameSpan">Pilot</span>
+      <span class="tag" id="activeBadge">Rookie</span>
+      <div style="margin-top:6px; font-size:14px;">
+        Best Score: <b id="bestScoreSpan">0</b> · Total Gold: <b id="totalGoldSpan">0</b>
+      </div>
+    </div>
+  </div>
+  <div class="menuRow">
+    <button id="startGameBtn" class="menuBtn">Start Game</button>
+    <button id="skinsBtn" class="menuBtn">Skins & Trails</button>
+    <button id="workshopBtn" class="menuBtn">Workshop (Parts)</button>
+    <button id="themesBtn" class="menuBtn">Themes & Settings</button>
+    <button id="achBtn" class="menuBtn">Achievements</button>
+    <button id="questsBtn" class="menuBtn">Daily Quests</button>
+    <button id="leaderBtn" class="menuBtn">Leaderboard (Local)</button>
+  </div>
+  <div class="panel hint">Tip: Grab power-ups (🛡️, 🧲, 🐢), keep your combo, and push the multiplier!</div>
+  <div class="hint">Controls: ←/→ or A/D to move · SPACE to Dash · P to Pause</div>
+</div>
+
+<!-- MENU: Skins -->
+<div id="skinScreen" class="screen" role="dialog" aria-modal="true">
+  <h2>Select Rocket Skin</h2>
+  <div id="skinList" class="panel"></div>
+  <h2>Select Trail</h2>
+  <div id="trailList" class="panel"></div>
+  <div class="panel">Your Gold: <b id="goldAmount">0</b></div>
+  <div class="menuRow">
+    <button id="backFromSkinBtn" class="menuBtn">Back to Menu</button>
+  </div>
+</div>
+
+<!-- MENU: Workshop -->
+<div id="workshopScreen" class="screen" role="dialog" aria-modal="true">
+  <h2>Workshop – Choose Parts</h2>
+  <div class="panel">
+    Assemble your rocket from three parts: <b>Nose / Body / Exhaust</b>.<br/>
+    Each part grants a small passive bonus (light gameplay impact).
+  </div>
+  <div class="panel" id="workshopList"></div>
+  <div class="menuRow"><button id="backFromWorkshopBtn" class="menuBtn">Back to Menu</button></div>
+</div>
+
+<!-- MENU: Themes & Settings -->
+<div id="themesScreen" class="screen" role="dialog" aria-modal="true">
+  <h2>Themes & Settings</h2>
+  <div class="panel">
+    <div><b>Theme:</b></div>
+    <div id="themeList"></div>
+  </div>
+  <div class="panel">
+    <div class="toggle"><label><input type="checkbox" id="toggleHaptics" checked> Vibration</label></div>
+    <div class="toggle"><label><input type="checkbox" id="toggleSFX" checked> Sound Effects</label></div>
+    <div class="toggle"><label><input type="checkbox" id="toggleReducedMotion"> Reduced Motion</label></div>
+    <div class="toggle"><label><input type="checkbox" id="togglePerfMode"> Performance Mode (No Particles)</label></div>
+    <div class="toggle"><label><input type="checkbox" id="toggleTilt"> Tilt Controls (Beta)</label></div>
+    <div class="panel" style="margin-top:10px;">
+      Player Name: <input id="playerNameInput" placeholder="Your name" style="padding:6px 8px; border-radius:8px; border:1px solid #444; background:#111; color:#fff">
+      <button id="saveNameBtn" class="menuBtn" style="min-width:auto; padding:8px 12px;">Save</button>
+    </div>
+  </div>
+  <div class="menuRow"><button id="backFromThemesBtn" class="menuBtn">Back to Menu</button></div>
+</div>
+
+<!-- MENU: Achievements -->
+<div id="achScreen" class="screen" role="dialog" aria-modal="true">
+  <h2>Achievements</h2>
+  <div id="badgeList" class="panel"></div>
+  <div class="menuRow"><button id="backFromAchBtn" class="menuBtn">Back to Menu</button></div>
+</div>
+
+<!-- MENU: Quests -->
+<div id="questsScreen" class="screen" role="dialog" aria-modal="true">
+  <h2>Daily Quests</h2>
+  <div id="questsList" class="panel"></div>
+  <div class="hint">Quests refresh daily. Rewards give cosmetics/gold only.</div>
+  <div class="menuRow"><button id="backFromQuestsBtn" class="menuBtn">Back to Menu</button></div>
+</div>
+
+<!-- MENU: Leaderboard -->
+<div id="leaderScreen" class="screen" role="dialog" aria-modal="true">
+  <h2>Leaderboard (On This Device)</h2>
+  <div id="leaderList" class="panel"></div>
+  <div class="menuRow"><button id="backFromLeaderBtn" class="menuBtn">Back to Menu</button></div>
+</div>
+
+<!-- Game Over -->
+<div id="gameOverScreen" class="screen" role="dialog" aria-modal="true">
+  <h2 id="gameOverText">Game Over!</h2>
+  <div class="panel">
+    Your Score: <b id="finalScore">0</b> · Gold Earned: <b id="earnedGold">0</b>
+    <div id="continueRow" style="margin-top:8px;">
+      <button id="continueBtn" class="menuBtn">Continue (50 Gold)</button>
+    </div>
+  </div>
+  <div class="menuRow">
+    <button id="retryBtn" class="menuBtn">Retry</button>
+    <button id="backToMenuBtn" class="menuBtn">Menu</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pauseOverlay" class="screen" role="dialog" aria-modal="true">
+  <h2>Paused</h2>
+  <div class="menuRow">
+    <button id="resumeBtn" class="menuBtn">Resume</button>
+    <button id="quitToMenuBtn" class="menuBtn">Menu</button>
+  </div>
+  <div class="hint">Press P to Pause/Resume</div>
+</div>
+
+<!-- Footer -->
+<div id="footerName" aria-hidden="true">
+  <div id="footerBadge">©</div>
+  <div id="footerDivider"></div>
+  <div>Efe Berk Ural</div>
+</div>
+
+<script>
+(()=> {
+  /* =========================
+     PERSISTENT DATA / SETTINGS (same keys to preserve progress)
+     ========================= */
+  const LS = {
+    gold: 're16_totalGold',
+    skin: 're16_selectedSkin',
+    skinsOwned: 're16_ownedSkins',
+    trail: 're16_selectedTrail',
+    theme: 're16_theme',
+    perf: 're16_perf',
+    reduce: 're16_reduce',
+    haptics: 're16_haptics',
+    sfx: 're16_sfx',
+    tilt: 're16_tilt',
+    best: 're16_best',
+    name: 're16_name',
+    parts: 're16_parts',
+    badges: 're16_badges',
+    ach: 're16_achievements',
+    lb: 're16_leader',
+    quests: 're16_quests'
+  };
+  const getLS = (k, def=null)=>{ try{ const v = localStorage.getItem(k); return v!==null? JSON.parse(v): def; }catch{ return def; } };
+  const setLS = (k, v)=> localStorage.setItem(k, JSON.stringify(v));
+
+  /* =========================
+     ELEMENTS
+     ========================= */
+  const gameArea = document.getElementById('gameArea');
+  const rocketEl = document.getElementById('rocket');
+  const leftBtn = document.getElementById('leftBtn');
+  const rightBtn = document.getElementById('rightBtn');
+  const dashBtn = document.getElementById('dashBtn');
+
+  const scoreSpan = document.getElementById('scoreSpan');
+  const goldSpan = document.getElementById('goldSpan');
+  const heartsEl = document.getElementById('hearts');
+  const multiplierEl = document.getElementById('multiplier');
+  const miniQuestsEl = document.getElementById('miniQuests');
+
+  const menuScreen = document.getElementById('menuScreen');
+  const startGameBtn = document.getElementById('startGameBtn');
+  const skinsBtn = document.getElementById('skinsBtn');
+  const workshopBtn = document.getElementById('workshopBtn');
+  const themesBtn = document.getElementById('themesBtn');
+  const achBtn = document.getElementById('achBtn');
+  const questsBtn = document.getElementById('questsBtn');
+  const leaderBtn = document.getElementById('leaderBtn');
+
+  const skinScreen = document.getElementById('skinScreen');
+  const skinListDiv = document.getElementById('skinList');
+  const trailListDiv = document.getElementById('trailList');
+  const goldAmountSpan = document.getElementById('goldAmount');
+  const backFromSkinBtn = document.getElementById('backFromSkinBtn');
+
+  const workshopScreen = document.getElementById('workshopScreen');
+  const workshopList = document.getElementById('workshopList');
+  const backFromWorkshopBtn = document.getElementById('backFromWorkshopBtn');
+
+  const themesScreen = document.getElementById('themesScreen');
+  const themeList = document.getElementById('themeList');
+  const toggleHaptics = document.getElementById('toggleHaptics');
+  const toggleSFX = document.getElementById('toggleSFX');
+  const toggleReduced = document.getElementById('toggleReducedMotion');
+  const togglePerf = document.getElementById('togglePerfMode');
+  const toggleTilt = document.getElementById('toggleTilt');
+  const playerNameInput = document.getElementById('playerNameInput');
+  const saveNameBtn = document.getElementById('saveNameBtn');
+
+  const achScreen = document.getElementById('achScreen');
+  const badgeList = document.getElementById('badgeList');
+  const backFromAchBtn = document.getElementById('backFromAchBtn');
+
+  const questsScreen = document.getElementById('questsScreen');
+  const questsList = document.getElementById('questsList');
+  const backFromQuestsBtn = document.getElementById('backFromQuestsBtn');
+
+  const leaderScreen = document.getElementById('leaderScreen');
+  const leaderList = document.getElementById('leaderList');
+  const backFromLeaderBtn = document.getElementById('backFromLeaderBtn');
+
+  const gameOverScreen = document.getElementById('gameOverScreen');
+  const finalScoreSpan = document.getElementById('finalScore');
+  const earnedGoldSpan = document.getElementById('earnedGold');
+  const continueRow = document.getElementById('continueRow');
+  const continueBtn = document.getElementById('continueBtn');
+  const retryBtn = document.getElementById('retryBtn');
+  const backToMenuBtn = document.getElementById('backToMenuBtn');
+
+  const pauseOverlay = document.getElementById('pauseOverlay');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const quitToMenuBtn = document.getElementById('quitToMenuBtn');
+
+  const playerNameSpan = document.getElementById('playerNameSpan');
+  const activeBadgeSpan = document.getElementById('activeBadge');
+  const bestScoreSpan = document.getElementById('bestScoreSpan');
+  const totalGoldSpan = document.getElementById('totalGoldSpan');
+
+  // NEW Bars
+  const comboFill = document.getElementById('comboFill');
+  const comboText = document.getElementById('comboText');
+  const dashFill = document.getElementById('dashFill');
+  const dashText = document.getElementById('dashText');
+
+  /* =========================
+     STATE
+     ========================= */
+  const state = {
+    running:false, paused:false, gameOver:false, allowContinue:true,
+    score:0, sessionGold:0, totalGold:getLS(LS.gold, 0),
+    best:getLS(LS.best, 0),
+    lives:3, maxLives:3,
+    x: window.innerWidth*0.5, vx:0, speed: 440, // px/s (+20 vs 1.6)
+    width: 64,
+
+    // Cosmetics / options
+    selectedSkin: getLS(LS.skin, 0),
+    selectedTrail: getLS(LS.trail, 0),
+    theme: getLS(LS.theme, 'default'),
+    perf: !!getLS(LS.perf, false),
+    reduce: !!getLS(LS.reduce, false),
+    haptics: getLS(LS.haptics, true),
+    sfx: getLS(LS.sfx, true),
+    tilt: getLS(LS.tilt, false),
+    name: getLS(LS.name, 'Pilot'),
+    parts: getLS(LS.parts, {nose:0, body:0, exhaust:0}),
+    badges: getLS(LS.badges, {active:'Rookie', owned:['Rookie']}),
+    achievements: getLS(LS.ach, {}),
+    leaderboard: getLS(LS.lb, []),
+    quests: getLS(LS.quests, null), // daily data
+
+    // NEW: Combo 2.0 / Dash
+    combo:0, mult:1, comboGoalStep:5, comboTimer:0, comboWindow:3.2,
+    dash:{ready:true, cd:1.5, time:0.25, t:0, on:false, cdLeft:0},
+
+    // Powerups (existing)
+    powerups: {shield:false, magnet:false, slow:false},
+    powerTimers: {shield:0, magnet:0, slow:0},
+
+    // Spawning & DDA
+    spawnTimer:0, nextSpawn: 0.9, elapsed:0,
+    leftPressed:false, rightPressed:false, tiltX:0,
+    difficulty:1
+  };
+
+  /* =========================
+     CONTENT: Skins, Trails, Parts, Themes, Badges
+     ========================= */
+  const skins = [
+    {emoji:'🚀', cost:0, key:'basic'},
+    {emoji:'🛸', cost:50, key:'ufo'},
+    {emoji:'🚁', cost:100, key:'heli'},
+    {emoji:'🛰️', cost:150, key:'sat'},
+  ];
+  const ownedSkins = new Set(getLS(LS.skinsOwned, ['basic']));
+
+  const trails = [
+    {name:'Standard', id:0, icon:'✨', cost:0},
+    {name:'Neon', id:1, icon:'⚡', cost:40},
+    {name:'Star', id:2, icon:'⭐', cost:60},
+    {name:'Smoke', id:3, icon:'🟣', cost:60},
+  ];
+
+  const themes = [
+    {id:'default', label:'Night'},
+    {id:'neon', label:'Neon'},
+    {id:'retro', label:'Retro Pixel'},
+  ];
+
+  const workshopParts = {
+    nose:[
+      {name:'Standard', bonus:'+5% speed', key:0, cost:0},
+      {name:'Sharp Nose', bonus:'+5% speed', key:1, cost:80}
+    ],
+    body:[
+      {name:'Standard', bonus:'—', key:0, cost:0},
+      {name:'Armored', bonus:'+1s shield duration', key:1, cost:100}
+    ],
+    exhaust:[
+      {name:'Standard', bonus:'—', key:0, cost:0},
+      {name:'Turbo', bonus:'+10% combo time', key:1, cost:90}
+    ]
+  };
+
+  const badges = [
+    {code:'Rookie', name:'Rookie'},
+    {code:'StarCadet', name:'Star Cadet'},
+    {code:'MeteorTamer', name:'Meteor Tamer'},
+    {code:'GoldHoarder', name:'Gold Hoarder'}
+  ];
+
+  /* =========================
+     AUDIO / HAPTICS (tiny stub)
+     ========================= */
+  const sfx = {
+    play(name){
+      if(!state.sfx) return;
+      try{
+        const ctx = sfx._ctx || (sfx._ctx=new (window.AudioContext||window.webkitAudioContext)());
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.type='sine';
+        if(name==='coin'){ o.frequency.value=880; }
+        else if(name==='hit'){ o.frequency.value=110; }
+        else if(name==='power'){ o.frequency.value=660; }
+        else if(name==='dash'){ o.frequency.value=520; }
+        else { o.frequency.value=440; }
+        g.gain.setValueAtTime(0.0001, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime+0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+0.12);
+        o.start(); o.stop(ctx.currentTime+0.13);
+      }catch{}
+    }
+  };
+  const vibrate = (ms)=>{ if(state.haptics && navigator.vibrate) navigator.vibrate(ms); };
+
+  /* =========================
+     HELPERS
+     ========================= */
+  const clamp = (v,min,max)=> v<min?min:(v>max?max:v);
+  const rnd = (a,b)=> a + Math.random()*(b-a);
+  const nowISO = ()=> (new Date()).toISOString().slice(0,10);
+
+  /* =========================
+     OBJECT POOLS
+     ========================= */
+  const objects = { obstacles:[], golds:[], powerups:[], shards:[], portals:[] };
+
+  function createFalling(type, laneX){
+    const el = document.createElement('div');
+    el.className='falling';
+    let char='⭐';
+    let speed = rnd(180,260);
+    const obj = {kind:type, char:'', x: laneX-24, y:-80, speed, el, w:48, h:48, t:0, life:1};
+
+    if(type==='ob'){
+      char='☄️'; speed = rnd(230,320);
+    }else if(type==='gold'){
+      char='💰'; speed = rnd(170,240);
+    }else if(type==='pow'){
+      const pool = ['🛡️','🧲','🐢'];
+      char = pool[(Math.random()*pool.length)|0];
+      speed = rnd(160,220);
+    }
+
+    // NEW obstacle variants
+    if(type==='ob_zig'){ char='🪨'; speed=rnd(220,300); obj.sineA=rnd(40,90); obj.sineW=rnd(2.5,4.5); obj.x0=laneX-24; }
+    if(type==='ob_red'){ char='🔥'; speed=rnd(240,300); obj.red=true; }
+    if(type==='ob_mine'){ char='🧨'; speed=rnd(180,220); obj.mine=true; }
+    if(type==='portal'){ char='🌀'; speed=rnd(150,200); obj.portal=true; }
+
+    obj.speed = speed;
+    obj.char = char;
+    el.textContent = char;
+    el.style.transform = `translate(${obj.x}px, ${obj.y}px)`;
+    gameArea.appendChild(el);
+
+    if(type.startsWith('ob')) objects.obstacles.push(obj);
+    else if(type==='gold') objects.golds.push(obj);
+    else if(type==='pow') objects.powerups.push(obj);
+    else if(type==='portal') objects.portals.push(obj);
+  }
+
+  function createShard(x,y){
+    const el=document.createElement('div'); el.className='shard'; el.textContent='✦';
+    const a = rnd(-Math.PI, Math.PI); const sp=rnd(180,280);
+    const vx=Math.cos(a)*sp, vy=Math.sin(a)*sp - 60;
+    const o={x,y,vx,vy,el,life:1.2};
+    el.style.transform=`translate(${x}px, ${y}px)`; gameArea.appendChild(el);
+    objects.shards.push(o);
+  }
+
+  /* =========================
+     DAILY QUESTS (unchanged UI)
+     ========================= */
+  function ensureDailyQuests(){
+    const today = nowISO();
+    if(!state.quests || state.quests.date!==today){
+      state.quests = {
+        date: today,
+        list: [
+          {code:'score150', text:'Score 150+ in one run', goal:150, prog:0, done:false, reward:40, kind:'score'},
+          {code:'collect3Combo', text:'Reach x3 multiplier', goal:3, prog:0, done:false, reward:30, kind:'combo'},
+        ]
+      };
+      setLS(LS.quests, state.quests);
+    }
+  }
+  function updateQuest(kind, value){
+    if(!state.quests) return;
+    for(const q of state.quests.list){
+      if(q.kind===kind && !q.done){
+        if(kind==='score'){
+          q.prog = Math.max(q.prog, value);
+          if(q.prog>=q.goal){ q.done=true; state.totalGold+=q.reward; toast(`Quest completed! +${q.reward} gold`); }
+        }
+        if(kind==='combo'){
+          q.prog = Math.max(q.prog, value);
+          if(q.prog>=q.goal){ q.done=true; state.totalGold+=q.reward; toast(`Quest completed! +${q.reward} gold`); }
+        }
+      }
+    }
+    setLS(LS.quests, state.quests);
+    renderQuestsMini();
+  }
+  function renderQuestsScreen(){
+    questsList.innerHTML='';
+    state.quests.list.forEach(q=>{
+      const div=document.createElement('div');
+      div.className='panel';
+      div.style.margin='8px 0';
+      const status = q.done?'<span class="tag" style="background:var(--success)">Done</span>':'';
+      div.innerHTML = `<b>${q.text}</b><br/>Progress: ${Math.min(q.prog,q.goal)} / ${q.goal} ${status} · Reward: <b>${q.reward}</b> gold`;
+      questsList.appendChild(div);
+    });
+  }
+  function renderQuestsMini(){
+    miniQuestsEl.innerHTML='';
+    state.quests.list.slice(0,2).forEach(q=>{
+      const chip=document.createElement('div');
+      chip.className='questChip';
+      chip.textContent = (q.done?'✔ ':'') + q.text;
+      miniQuestsEl.appendChild(chip);
+    });
+  }
+
+  /* =========================
+     ACHIEVEMENTS (unchanged; small checks updated)
+     ========================= */
+  function earnBadge(code){
+    if(!state.badges.owned.includes(code)){
+      state.badges.owned.push(code);
+      setLS(LS.badges, state.badges);
+      toast(`New title unlocked: ${code}`);
+    }
+  }
+  function checkAchievements(){
+    if(state.score>=200) earnBadge('StarCadet');
+    if(state.sessionGold>=200) earnBadge('GoldHoarder');
+  }
+  function renderBadges(){
+    badgeList.innerHTML='';
+    badges.forEach(b=>{
+      const it=document.createElement('div');
+      it.className='badgeItem'+(state.badges.active===b.code?' selected':'')+ (state.badges.owned.includes(b.code)?'':' locked');
+      it.textContent = '🏅 '+b.name;
+      it.onclick = ()=>{
+        if(!state.badges.owned.includes(b.code)) return;
+        state.badges.active = b.code;
+        setLS(LS.badges, state.badges);
+        activeBadgeSpan.textContent = b.code;
+        renderBadges();
+        toast(`Active title: ${b.code}`);
+      };
+      badgeList.appendChild(it);
+    });
+  }
+
+  /* =========================
+     LEADERBOARD (unchanged)
+     ========================= */
+  function pushLeaderboard(name, score){
+    state.leaderboard.push({name, score, date: nowISO()});
+    state.leaderboard.sort((a,b)=> b.score-a.score);
+    state.leaderboard = state.leaderboard.slice(0,10);
+    setLS(LS.lb, state.leaderboard);
+  }
+  function renderLeaderboard(){
+    leaderList.innerHTML='';
+    if(state.leaderboard.length===0){ leaderList.textContent='No records yet.'; return; }
+    state.leaderboard.forEach((r,i)=>{
+      const div=document.createElement('div');
+      div.className='panel';
+      div.style.display='flex'; div.style.justifyContent='space-between';
+      div.innerHTML=`<span>#${i+1} — <b>${r.name}</b></span><span>${r.score} · <span class="hint">${r.date}</span></span>`;
+      leaderList.appendChild(div);
+    });
+  }
+
+  /* =========================
+     UI: Skins / Trails / Themes / Parts (unchanged)
+     ========================= */
+  function updateRocketSkin(){ rocketEl.textContent = skins[state.selectedSkin]?.emoji || '🚀'; }
+  function renderSkins(){
+    skinListDiv.innerHTML='';
+    skins.forEach((s,i)=>{
+      const owned = ownedSkins.has(s.key);
+      const div=document.createElement('div');
+      div.className='skinItem'+(i===state.selectedSkin?' selected':'') + (owned? '':' locked');
+      div.textContent=s.emoji;
+      div.title = owned? 'Owned':'Cost: '+s.cost+' gold';
+      div.onclick = ()=>{
+        if(owned){
+          state.selectedSkin=i; updateRocketSkin(); setLS(LS.skin, i); renderSkins(); toast(`Skin changed ${s.emoji}`);
+        } else {
+          if(state.totalGold>=s.cost){
+            if(confirm(`${s.emoji} — Buy for ${s.cost} gold?`)){
+              state.totalGold-=s.cost; ownedSkins.add(s.key);
+              setLS(LS.gold, state.totalGold);
+              setLS(LS.skinsOwned, [...ownedSkins]);
+              state.selectedSkin=i; setLS(LS.skin,i); updateRocketSkin();
+              renderSkins(); renderHeaderGold(); toast('Purchased!');
+            }
+          } else toast('Not enough gold.');
+        }
+      };
+      skinListDiv.appendChild(div);
+    });
+    goldAmountSpan.textContent = state.totalGold;
+  }
+  function renderTrails(){
+    trailListDiv.innerHTML='';
+    trails.forEach(t=>{
+      const owned = (t.cost===0) || (state.badges.owned.includes('StarCadet') && t.id===1) || (state.badges.owned.includes('MeteorTamer') && t.id===2) || (state.badges.owned.includes('GoldHoarder') && t.id===3);
+      const div=document.createElement('div');
+      div.className='trailItem'+(state.selectedTrail===t.id?' selected':'') + (owned?'':' locked');
+      div.textContent = t.icon + ' ' + t.name + (t.cost? ` (${t.cost})`:'');
+      div.onclick=()=>{
+        if(!owned){
+          if(state.totalGold>=t.cost){
+            if(confirm(`Buy ${t.name} trail for ${t.cost} gold?`)){
+              state.totalGold-=t.cost; setLS(LS.gold, state.totalGold); state.selectedTrail=t.id; setLS(LS.trail, t.id);
+              renderTrails(); renderHeaderGold(); toast('Trail purchased!');
+            }
+          } else { toast('Not enough gold.'); }
+          return;
+        }
+        state.selectedTrail=t.id; setLS(LS.trail, t.id); renderTrails(); toast('Trail selected');
+      };
+      trailListDiv.appendChild(div);
+    });
+  }
+  function renderThemes(){
+    themeList.innerHTML='';
+    themes.forEach(th=>{
+      const div=document.createElement('div');
+      div.className='themeItem'+(state.theme===th.id?' selected':'');
+      div.textContent = '🎨 '+th.label;
+      div.onclick = ()=>{
+        state.theme = th.id; setLS(LS.theme, th.id);
+        gameArea.setAttribute('data-theme', th.id);
+        renderThemes();
+      };
+      themeList.appendChild(div);
+    });
+    toggleHaptics.checked = !!state.haptics;
+    toggleSFX.checked = !!state.sfx;
+    toggleReduced.checked = !!state.reduce;
+    togglePerf.checked = !!state.perf;
+    toggleTilt.checked = !!state.tilt;
+    playerNameInput.value = state.name || '';
+  }
+  toggleHaptics.onchange=()=>{ state.haptics=toggleHaptics.checked; setLS(LS.haptics, state.haptics); };
+  toggleSFX.onchange=()=>{ state.sfx=toggleSFX.checked; setLS(LS.sfx, state.sfx); };
+  toggleReduced.onchange=()=>{ state.reduce=toggleReduced.checked; setLS(LS.reduce, state.reduce); };
+  togglePerf.onchange=()=>{ state.perf=togglePerf.checked; setLS(LS.perf, state.perf); };
+  toggleTilt.onchange=()=>{ state.tilt=toggleTilt.checked; setLS(LS.tilt, state.tilt); };
+  saveNameBtn.onclick=()=>{
+    const v = playerNameInput.value.trim().slice(0,18) || 'Pilot';
+    state.name = v; setLS(LS.name, v);
+    playerNameSpan.textContent = v; toast('Name updated');
+  };
+
+  function renderWorkshop(){
+    workshopList.innerHTML='';
+    ['nose','body','exhaust'].forEach(slot=>{
+      const row=document.createElement('div');
+      row.style.margin='10px 0';
+      const title = slot==='nose'?'Nose':(slot==='body'?'Body':'Exhaust');
+      const items = workshopParts[slot];
+      const inner = items.map(it=>{
+        const sel = state.parts[slot]===it.key? ' selected':'';
+        return `<span class="skinItem${sel}" role="button" aria-label="${title}: ${it.name}" data-slot="${slot}" data-key="${it.key}">${title}: ${it.name} <span class="tag">${it.bonus}</span> ${it.cost?`<span class="tag">${it.cost}</span>`:''}</span>`;
+      }).join(' ');
+      row.innerHTML = inner;
+      workshopList.appendChild(row);
+    });
+    workshopList.querySelectorAll('.skinItem').forEach(el=>{
+      el.onclick=()=>{
+        const slot=el.getAttribute('data-slot');
+        const key=+el.getAttribute('data-key');
+        const item = workshopParts[slot].find(i=>i.key===key);
+        if(item.cost && state.parts[slot]!==key){
+          if(state.totalGold>=item.cost){
+            if(confirm(`${item.name} (${item.bonus}) — Spend ${item.cost} gold?`)){
+              state.totalGold-=item.cost; setLS(LS.gold, state.totalGold);
+              state.parts[slot]=key; setLS(LS.parts, state.parts);
+              renderWorkshop(); renderHeaderGold(); toast('Part purchased!');
+            }
+          }else{ toast('Not enough gold.'); }
+        }else{
+          state.parts[slot]=key; setLS(LS.parts, state.parts);
+          renderWorkshop(); toast('Part selected');
+        }
+      };
+    });
+  }
+
+  /* =========================
+     SCREEN SWITCHING
+     ========================= */
+  function showScreen(el){
+    [menuScreen, skinScreen, themesScreen, achScreen, questsScreen, leaderScreen, gameOverScreen, pauseOverlay, workshopScreen].forEach(s=>s.classList.remove('show'));
+    if(el) el.classList.add('show');
+    document.getElementById('controls').style.display = (el===null)?'flex':'none';
+  }
+
+  /* =========================
+     PROFILE / HEADER
+     ========================= */
+  function renderHeaderGold(){ goldSpan.textContent = state.totalGold; totalGoldSpan.textContent = state.totalGold; }
+  function renderHUD(){
+    scoreSpan.textContent = Math.floor(state.score);
+    multiplierEl.textContent = 'x'+state.mult.toFixed(1).replace('.0','');
+    heartsEl.innerHTML = '♥'.repeat(state.lives).split('').map(()=>'<span class="heart">❤️</span>').join('');
+  }
+  function updateRocketTransform(){ rocketEl.style.transform = `translate(${state.x - 32}px, 0)`; }
+
+  /* =========================
+     TRAIL PARTICLES
+     ========================= */
+  let trailTimer=0;
+  function emitTrail(dt){
+    if(state.perf) return;
+    trailTimer += dt;
+    if(trailTimer>0.05){
+      trailTimer=0;
+      const tr=document.createElement('div'); tr.className='trail';
+      const gx = state.x + (Math.random()*10 - 5);
+      const gy = window.innerHeight - 64 - Math.random()*10;
+      tr.style.transform=`translate(${gx}px, ${gy}px)`;
+      if(state.selectedTrail===1) tr.textContent='⚡';
+      else if(state.selectedTrail===2) tr.textContent='⭐';
+      else if(state.selectedTrail===3) tr.textContent='●';
+      gameArea.appendChild(tr);
+      setTimeout(()=> tr.remove(), 400);
+    }
+  }
+
+  /* =========================
+     CONTROLS
+     ========================= */
+  function bindControls(){
+    leftBtn.addEventListener('pointerdown', ()=> state.leftPressed=true);
+    leftBtn.addEventListener('pointerup', ()=> state.leftPressed=false);
+    leftBtn.addEventListener('pointerleave', ()=> state.leftPressed=false);
+    rightBtn.addEventListener('pointerdown', ()=> state.rightPressed=true);
+    rightBtn.addEventListener('pointerup', ()=> state.rightPressed=false);
+    rightBtn.addEventListener('pointerleave', ()=> state.rightPressed=false);
+    dashBtn.addEventListener('pointerdown', tryDash);
+
+    window.addEventListener('keydown', (e)=>{
+      if(['ArrowLeft','ArrowRight','KeyA','KeyD','Space','KeyP'].includes(e.code)) e.preventDefault();
+      if(e.code==='ArrowLeft' || e.code==='KeyA') state.leftPressed=true;
+      if(e.code==='ArrowRight'|| e.code==='KeyD') state.rightPressed=true;
+      if(e.code==='KeyP'){ togglePause(); }
+      if(e.code==='Space') tryDash();
+      if(e.code==='Space' && state.gameOver && state.allowContinue) tryContinue();
+    }, {passive:false});
+    window.addEventListener('keyup', (e)=>{
+      if(e.code==='ArrowLeft' || e.code==='KeyA') state.leftPressed=false;
+      if(e.code==='ArrowRight'|| e.code==='KeyD') state.rightPressed=false;
+    });
+
+    // Tilt
+    window.addEventListener('deviceorientation', (ev)=>{
+      if(!state.tilt) return;
+      const gamma = ev.gamma || 0; // -90..90
+      state.tiltX = clamp(gamma/25, -1, 1);
+    });
+  }
+
+  /* =========================
+     GAMEPLAY: DDA / MIX
+     ========================= */
+  const mix = {ob:0.6, gold:0.25, pow:0.15};
+  const eliteRates = {zig:0.12, red:0.08, mine:0.06, portal:0.05};
+  const perfTrack = { noHitStreak:0, recentHits:0 };
+
+  function updateDDA(){
+    // base growth with time
+    state.difficulty = 1 + state.elapsed/40;
+    // performance nudges
+    state.difficulty += clamp(perfTrack.noHitStreak/8, 0, 0.8);
+    state.difficulty -= clamp(perfTrack.recentHits*0.25, 0, 0.7);
+    state.difficulty = clamp(state.difficulty, 1, 3.2);
+
+    // spawn cadence
+    const base = 0.95 / state.difficulty;
+    state.nextSpawn = clamp(base, 0.28, 0.95);
+
+    // composition
+    const pOb = clamp(0.55 + (state.difficulty-1)*0.12, 0.55, 0.78);
+    const pGold = 0.25 - Math.min(0.12, (state.difficulty-1)*0.08);
+    const pPow = 1 - (pOb + pGold);
+    mix.ob = pOb; mix.gold = pGold; mix.pow = pPow;
+
+    // elites
+    eliteRates.zig = clamp(0.10 + (state.difficulty-1)*0.10, 0.10, 0.35);
+    eliteRates.red = clamp(0.06 + (state.difficulty-1)*0.08, 0.06, 0.25);
+    eliteRates.mine = clamp(0.05 + (state.difficulty-1)*0.07, 0.05, 0.22);
+    eliteRates.portal = 0.05;
+  }
+
+  /* =========================
+     COMBO 2.0 + DASH
+     ========================= */
+  function addCombo(){
+    state.combo++;
+    state.comboTimer = state.comboWindow; // refresh grace window
+    const step = Math.floor(state.combo / state.comboGoalStep);
+    state.mult = clamp(1 + step*0.5, 1, 4);
+    updateComboUI();
+  }
+  function decayComboOnHit(){
+    if(state.combo>0) state.combo = Math.max(0, state.combo - state.comboGoalStep); // drop 1 tier
+    const step = Math.floor(state.combo / state.comboGoalStep);
+    state.mult = clamp(1 + step*0.5, 1, 4);
+    updateComboUI();
+  }
+  function updateComboUI(){
+    const step = state.combo % state.comboGoalStep;
+    const pct = clamp((step/state.comboGoalStep)*100, 0, 100);
+    comboFill.style.width = pct + '%';
+    comboText.textContent = `${step} / ${state.comboGoalStep}`;
+    multiplierEl.textContent = 'x'+state.mult.toFixed(1).replace('.0','');
+  }
+
+  function tryDash(){
+    if(!state.dash.ready || state.dash.on || state.gameOver || !state.running) return;
+    state.dash.on = true; state.dash.t = state.dash.time; state.dash.ready = false;
+    rocketEl.style.opacity = 0.6;
+    sfx.play('dash'); vibrate(25);
+    dashText.textContent = 'Dashing...';
+  }
+  function updateDash(dt){
+    if(state.dash.on){
+      const dir = (state.rightPressed?1:0) + (state.leftPressed?-1:0) || Math.sign(state.vx||1);
+      state.x += dir * 700 * dt; // burst
+      state.dash.t -= dt;
+      if(state.dash.t<=0){
+        state.dash.on=false; rocketEl.style.opacity=1;
+        state.dash.cdLeft = state.dash.cd;
+        dashText.textContent = 'Cooling...';
+        dashFill.style.width = '0%';
+      }
+    } else if(state.dash.cdLeft>0){
+      state.dash.cdLeft = Math.max(0, state.dash.cdLeft - dt);
+      const pct = ((state.dash.cd - state.dash.cdLeft)/state.dash.cd)*100;
+      dashFill.style.width = pct+'%';
+      if(state.dash.cdLeft===0){ state.dash.ready=true; dashText.textContent='Ready'; dashFill.style.width='100%'; }
+    }
+  }
+
+  /* =========================
+     GAME LOOP
+     ========================= */
+  let lastTs = 0;
+  function gameLoop(ts){
+    if(!state.running || state.paused) return;
+    const dt = Math.min(0.032, (ts - lastTs)/1000 || 0.016);
+    lastTs = ts;
+    state.elapsed += dt;
+
+    // DDA
+    updateDDA();
+
+    // Movement
+    let dir = 0;
+    if(state.tilt) dir += state.tiltX;
+    if(state.leftPressed) dir -= 1;
+    if(state.rightPressed) dir += 1;
+    state.vx = dir * state.speed * (state.dash.on?1.3:1);
+    state.x += state.vx * dt;
+    state.x = clamp(state.x, 32, window.innerWidth - 32);
+    updateRocketTransform();
+
+    // Dash update
+    updateDash(dt);
+
+    // Trail
+    if(!state.reduce) emitTrail(dt);
+
+    // Spawning
+    state.spawnTimer += dt;
+    if(state.spawnTimer >= state.nextSpawn){
+      state.spawnTimer = 0;
+      const lane = window.innerWidth * (0.12 + 0.76*Math.random());
+      const r = Math.random();
+      if(r < mix.ob){
+        const e = Math.random();
+        if(e < eliteRates.portal) createFalling('portal', lane);
+        else if(e < eliteRates.portal + eliteRates.mine) createFalling('ob_mine', lane);
+        else if(e < eliteRates.portal + eliteRates.mine + eliteRates.red) createFalling('ob_red', lane);
+        else if(e < eliteRates.portal + eliteRates.mine + eliteRates.red + eliteRates.zig) createFalling('ob_zig', lane);
+        else createFalling('ob', lane);
+      } else if(r < mix.ob + mix.gold){
+        createFalling('gold', lane);
+      } else {
+        createFalling('pow', lane);
+      }
+    }
+
+    // Objects
+    updateObstacles(dt);
+    updateShards(dt);
+    updateGolds(dt);
+    updatePowerups(dt);
+
+    // Combo timer decay
+    if(state.comboTimer>0){
+      state.comboTimer -= dt;
+      const bleed = Math.max(0, state.comboTimer/state.comboWindow);
+      comboFill.style.opacity = 0.4 + 0.6*bleed;
+      if(state.comboTimer<=0 && state.combo>0){
+        state.combo = Math.max(0, state.combo-1);
+        state.comboTimer = 0.8;
+        updateComboUI();
+      }
+    }
+
+    // Score tick
+    state.score += (10 * state.mult) * dt;
+    renderHUD();
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  function updateObstacles(dt){
+    const rr = rocketEl.getBoundingClientRect();
+    for(let i=objects.obstacles.length-1;i>=0;i--){
+      const o = objects.obstacles[i];
+      o.t += dt;
+
+      // Behaviors
+      if(o.kind==='ob_zig'){
+        o.x = (o.x0) + Math.sin(o.t*o.sineW) * o.sineA;
+      }
+      if(o.kind==='ob_red'){
+        const ry = window.innerHeight - 80;
+        if(o.y < ry-220) o.speed += 45*dt*state.difficulty;
+      }
+      if(o.kind==='ob_mine'){
+        const ry = window.innerHeight-64;
+        const dx = (state.x-24) - o.x;
+        if(Math.abs(ry - o.y) < 110 && Math.abs(dx) < 80){
+          // explode into shards
+          for(let k=0;k<5;k++) createShard(o.x+24, o.y+24);
+          o.life=0;
+        }
+      }
+
+      // Fall
+      const fallMul = state.powerups.slow ? 0.4 : 1;
+      o.y += o.speed*fallMul*dt*(1 + (state.difficulty-1)*0.12);
+      o.el.style.transform = `translate(${o.x}px, ${o.y}px)`;
+
+      // Remove
+      if(o.y>window.innerHeight+80 || o.life<=0){ removeObstacle(i); continue; }
+
+      // Collision
+      if(collide(o, rr)){
+        if(state.dash.on){
+          // pass-through during dash
+        } else if(o.kind==='portal'){
+          const side = (state.x < window.innerWidth/2)? 'left':'right';
+          state.x = side==='left' ? window.innerWidth-40 : 40;
+          addCombo(); addCombo();
+          o.el.classList.add('shrink'); setTimeout(()=>o.el.remove(), 350);
+          objects.obstacles.splice(i,1);
+        } else {
+          hit(); removeObstacle(i);
+        }
+      }
+    }
+    function removeObstacle(i){ const o=objects.obstacles[i]; o?.el?.remove(); objects.obstacles.splice(i,1); }
+  }
+
+  function updateShards(dt){
+    const rr = rocketEl.getBoundingClientRect();
+    for(let i=objects.shards.length-1; i>=0; i--){
+      const s = objects.shards[i];
+      s.life -= dt; s.vy = (s.vy||0) + 380*dt; s.x += s.vx*dt; s.y += s.vy*dt;
+      s.el.style.transform=`translate(${s.x}px, ${s.y}px)`;
+      if(s.life<=0 || s.y>window.innerHeight+40){ s.el.remove(); objects.shards.splice(i,1); continue; }
+      if(collideRect(s.x,s.y,20,20, rr.left, rr.top, rr.width, rr.height) && !state.dash.on){
+        s.life=0; s.el.remove(); objects.shards.splice(i,1);
+        onDamageOnly();
+      }
+    }
+  }
+
+  function updateGolds(dt){
+    const rr = rocketEl.getBoundingClientRect();
+    for(let i=objects.golds.length-1;i>=0;i--){
+      const g = objects.golds[i];
+      if(state.powerups.magnet){
+        const ry = window.innerHeight-80; 
+        const dx = state.x - g.x; const dy = ry - g.y;
+        const len = Math.hypot(dx,dy) || 1;
+        g.x += (dx/len)*200*dt;
+        g.y += (dy/len)*200*dt;
+      } else {
+        g.y += g.speed*dt*(state.powerups.slow?0.4:1);
+      }
+      g.el.style.transform = `translate(${g.x}px, ${g.y}px)`;
+      if(g.y>window.innerHeight+80){ g.el.remove(); objects.golds.splice(i,1); continue; }
+      if(collideRect(g.x,g.y,g.w||48,g.h||48, rr.left, rr.top, rr.width, rr.height)){
+        collectGold(g); g.el.classList.add('shrink'); setTimeout(()=>g.el.remove(), 350);
+        objects.golds.splice(i,1);
+      }
+    }
+  }
+
+  function updatePowerups(dt){
+    const rr = rocketEl.getBoundingClientRect();
+    for(let i=objects.powerups.length-1;i>=0;i--){
+      const p = objects.powerups[i];
+      p.y += p.speed*dt*(state.powerups.slow?0.6:1);
+      p.el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      if(p.y>window.innerHeight+80){ p.el.remove(); objects.powerups.splice(i,1); continue; }
+      if(collideRect(p.x,p.y,p.w||48,p.h||48, rr.left, rr.top, rr.width, rr.height)){
+        collectPower(p.el.textContent); p.el.classList.add('shrink'); setTimeout(()=>p.el.remove(), 350);
+        objects.powerups.splice(i,1);
+      }
+    }
+
+    // Timers for classic powerups
+    for(const k of ['shield','magnet','slow']){
+      if(state.powerups[k]){
+        state.powerTimers[k]-=dt;
+        if(state.powerTimers[k]<=0){
+          state.powerups[k]=false; state.powerTimers[k]=0;
+          if(k!=='shield') flash(k==='magnet'?'Magnet ended':'Speed normalized');
+        }
+      }
+    }
+  }
+
+  function collide(obj, rr){
+    const r1 = {left: obj.x, right:obj.x+48, top:obj.y, bottom:obj.y+48};
+    const r2 = {left: rr.left, right: rr.right, top: rr.top, bottom: rr.bottom};
+    return !(r1.right < r2.left || r1.left > r2.right || r1.bottom < r2.top || r1.top > r2.bottom);
+  }
+  function collideRect(ax,ay,aw,ah,bx,by,bw,bh){
+    return !(ax+aw<bx || ax>bx+bw || ay+ah<by || ay>by+bh);
+  }
+
+  /* =========================
+     GAME EVENTS
+     ========================= */
+  function onDamageOnly(){
+    perfTrack.noHitStreak = 0;
+    perfTrack.recentHits = Math.min(3, perfTrack.recentHits+1);
+    setTimeout(()=> perfTrack.recentHits = Math.max(0, perfTrack.recentHits-1), 2000);
+    decayComboOnHit();
+    sfx.play('hit'); vibrate(120); screenShake(6, 180);
+    state.lives--;
+    if(state.lives<=0){ endGame(false); }
+    renderHUD();
+  }
+
+  function hit(){
+    if(state.powerups.shield){
+      state.powerups.shield=false; state.powerTimers.shield=0;
+      sfx.play('hit'); vibrate(40);
+      flash('Shield absorbed a hit!');
+      return;
+    }
+    onDamageOnly();
+  }
+
+  function collectGold(g){
+    state.score += 10*state.mult;
+    state.sessionGold += 10;
+    state.totalGold += 10;
+    setLS(LS.gold, state.totalGold);
+    renderHeaderGold();
+    sfx.play('coin'); vibrate(20);
+    // Combo
+    addCombo();
+    g.el?.classList?.add('shrink');
+  }
+  function collectPower(sym){
+    sfx.play('power'); vibrate(30);
+    if(sym==='🛡️'){ state.powerups.shield=true; state.powerTimers.shield = 8 + (state.parts.body===1?1:0); flash('Shield up!'); }
+    if(sym==='🧲'){ state.powerups.magnet=true; state.powerTimers.magnet = 10; flash('Magnet on!'); }
+    if(sym==='🐢'){ state.powerups.slow=true; state.powerTimers.slow = 5; flash('Time slow!'); }
+  }
+
+  /* =========================
+     PAUSE / RESUME
+     ========================= */
+  function togglePause(){
+    if(!state.running || state.gameOver) return;
+    state.paused = !state.paused;
+    if(state.paused){ showScreen(pauseOverlay); }
+    else { showScreen(null); lastTs=performance.now(); requestAnimationFrame(gameLoop); }
+  }
+  resumeBtn.onclick = ()=> togglePause();
+  quitToMenuBtn.onclick = ()=> { state.running=false; showScreen(menuScreen); };
+
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.hidden && state.running && !state.gameOver){ state.paused=true; showScreen(pauseOverlay); }
+  });
+
+  /* =========================
+     VISUAL FX
+     ========================= */
+  let shakeT=0, shakeMag=0;
+  function screenShake(mag, durMs){
+    if(state.reduce) return;
+    shakeMag = mag; shakeT = durMs/1000;
+    const step = ()=>{
+      if(shakeT<=0) { gameArea.style.transform=''; return; }
+      shakeT -= 0.016;
+      const dx = (Math.random()*2-1)*shakeMag;
+      const dy = (Math.random()*2-1)*shakeMag;
+      gameArea.style.transform = `translate(${dx}px, ${dy}px)`;
+      requestAnimationFrame(step);
+    };
+    step();
+    setTimeout(()=> gameArea.style.transform='', durMs+50);
+  }
+  function toast(msg){
+    const d=document.createElement('div');
+    d.textContent=msg;
+    d.style.cssText='position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--panel);padding:10px 14px;border-radius:999px;z-index:4000;box-shadow:var(--shadow);font-weight:600';
+    document.body.appendChild(d);
+    setTimeout(()=> d.remove(), 1600);
+  }
+  function flash(msg){
+    const d=document.createElement('div');
+    d.textContent=msg;
+    d.style.cssText='position:fixed;left:50%;top:18%;transform:translateX(-50%);background:var(--panel);padding:8px 12px;border-radius:10px;z-index:4000;box-shadow:var(--shadow);font-weight:700';
+    document.body.appendChild(d);
+    setTimeout(()=> d.remove(), 900);
+  }
+
+  /* =========================
+     START / END GAME
+     ========================= */
+  function startGame(){
+    state.running=true; state.paused=false; state.gameOver=false; state.allowContinue=true;
+    state.score=0; state.sessionGold=0; state.lives=state.maxLives; state.combo=0; state.mult=1; state.comboTimer=0; updateComboUI();
+    state.elapsed=0; state.spawnTimer=0; state.nextSpawn=0.9; lastTs=performance.now();
+    state.dash.ready=true; state.dash.on=false; state.dash.cdLeft=0; dashText.textContent='Ready'; dashFill.style.width='100%'; rocketEl.style.opacity=1;
+    perfTrack.noHitStreak=0; perfTrack.recentHits=0;
+
+    // cleanup
+    [...objects.obstacles, ...objects.golds, ...objects.powerups, ...objects.shards, ...objects.portals].forEach(o=> o.el.remove());
+    objects.obstacles.length=0; objects.golds.length=0; objects.powerups.length=0; objects.shards.length=0; objects.portals.length=0;
+
+    state.x = window.innerWidth*0.5; updateRocketTransform();
+    renderHUD(); renderHeaderGold();
+    renderQuestsMini();
+    showScreen(null);
+    requestAnimationFrame(gameLoop);
+    toast('Move with ← → or A/D. Press SPACE for DASH.');
+  }
+
+  function endGame(){
+    state.running=false; state.gameOver=true;
+    showScreen(gameOverScreen);
+    finalScoreSpan.textContent = Math.floor(state.score);
+    earnedGoldSpan.textContent = state.sessionGold;
+    if(state.score>state.best){ state.best = Math.floor(state.score); setLS(LS.best, state.best); }
+    pushLeaderboard(state.name, Math.floor(state.score));
+    renderProfile();
+    updateQuest('score', Math.floor(state.score));
+    updateQuest('combo', Math.floor(state.mult>=3?3:state.mult));
+    checkAchievements();
+  }
+
+  function tryContinue(){
+    if(!state.allowContinue) return;
+    if(state.totalGold>=50){
+      state.totalGold-=50; setLS(LS.gold, state.totalGold); renderHeaderGold();
+      state.gameOver=false; state.running=true; showScreen(null);
+      state.lives = 1; state.combo=0; state.mult=1; state.powerups={shield:false, magnet:false, slow:false};
+      state.elapsed=0; state.spawnTimer=0; state.nextSpawn=0.9; lastTs=performance.now();
+      state.allowContinue=false; continueRow.style.display='none';
+      requestAnimationFrame(gameLoop);
+    } else { toast('Not enough gold to continue'); }
+  }
+
+  continueBtn.onclick = tryContinue;
+  retryBtn.onclick = ()=>{ showScreen(null); startGame(); };
+  backToMenuBtn.onclick = ()=>{ showScreen(menuScreen); };
+
+  /* =========================
+     MENU BUTTONS
+     ========================= */
+  startGameBtn.onclick = ()=> startGame();
+  skinsBtn.onclick = ()=>{ renderSkins(); renderTrails(); goldAmountSpan.textContent=state.totalGold; showScreen(skinScreen); };
+  backFromSkinBtn.onclick = ()=> showScreen(menuScreen);
+
+  workshopBtn.onclick = ()=>{ renderWorkshop(); showScreen(workshopScreen); };
+  backFromWorkshopBtn.onclick = ()=> showScreen(menuScreen);
+
+  themesBtn.onclick = ()=>{ renderThemes(); showScreen(themesScreen); };
+  backFromThemesBtn.onclick = ()=> showScreen(menuScreen);
+
+  achBtn.onclick = ()=>{ renderBadges(); showScreen(achScreen); };
+  backFromAchBtn.onclick = ()=> showScreen(menuScreen);
+
+  questsBtn.onclick = ()=>{ renderQuestsScreen(); showScreen(questsScreen); };
+  backFromQuestsBtn.onclick = ()=> showScreen(menuScreen);
+
+  leaderBtn.onclick = ()=>{ renderLeaderboard(); showScreen(leaderScreen); };
+  backFromLeaderBtn.onclick = ()=> showScreen(menuScreen);
+
+  /* =========================
+     WINDOW / RESIZE
+     ========================= */
+  window.addEventListener('resize', ()=> {
+    state.x = clamp(state.x, 32, window.innerWidth-32);
+    updateRocketTransform();
+  });
+
+  /* =========================
+     INIT
+     ========================= */
+  function renderProfile(){
+    playerNameSpan.textContent = state.name;
+    activeBadgeSpan.textContent = state.badges.active || 'Rookie';
+    bestScoreSpan.textContent = state.best;
+    totalGoldSpan.textContent = state.totalGold;
+  }
+
+  function init(){
+    gameArea.setAttribute('data-theme', state.theme);
+    updateRocketSkin();
+    renderProfile();
+    ensureDailyQuests();
+    renderQuestsMini();
+    renderHeaderGold();
+    bindControls();
+    toast('Move with ← → or A/D. SPACE: Dash. P: Pause');
+  }
+  init();
+
+})();
+</script>
+</body>
+</html>
